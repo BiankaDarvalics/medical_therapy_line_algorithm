@@ -1,0 +1,7 @@
+{
+  "bundle": "t003_macro_medical_therapy_drug_groups",
+  "source_file": "Medical_therapy_drug_groups.sas",
+  "source_blob_sha": "4d48641254586495fd24bc8ea664dc77fd633637",
+  "source_commit": "8d3852df8f7548843d1ff9b624a8aeccd392de34",
+  "notes": "%medical_therapy_drug_groups() macro with a caller on 10 mock in-hospital treatment records (codes taken from the macro code lists)."
+}

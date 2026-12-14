@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_population_simulation",
+  "source_file": "Population_simulation_medical_therapy.sas",
+  "source_blob_sha": "146c9eb193189ef044255cbe0c1183bb4e271f94",
+  "source_commit": "8d3852df8f7548843d1ff9b624a8aeccd392de34",
+  "notes": "Population simulation script, unmodified except %let N and %let M reduced (100000/50000 to 8/4) so the run stays small."
+}

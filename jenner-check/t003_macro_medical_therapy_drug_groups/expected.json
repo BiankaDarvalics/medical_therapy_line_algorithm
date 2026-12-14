@@ -1,0 +1,18 @@
+{
+  "_captured_at": "2026-12-14T22:36:14.607168Z",
+  "_captured_run_id": "r_b3798b28a08d45f890f132a17bb9cd5d",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: The data set WORK._MEDICAL_T_10 has 10 observations and 14 variables.",
+    "NOTE: The data set WORK.MEDICAL_T_DRUGS has 10 observations and 11 variables."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}

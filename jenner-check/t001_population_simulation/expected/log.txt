@@ -1,0 +1,1283 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3          /* the macros test the IN operator on macro values (%if &i in (...)); this enables it for the session */
+4          options minoperator;
+5
+6          /*************************************************************************************
+7          **	DESCRIPTION:
+8          **	Simulate a population with random number of medical therapy lines within
+9          **	a specific follow-up interval. This population can be used to test
+10         **	the macro %medical_therapy_line_algorithm(). The simulated population is
+11         **	generated in 2 major steps.
+12         **	First, it creates an "ideal" medical therapy dataset, where
+13         **	every patient has a perfect set of records on medical therapy with only
+14         **	specified medical therapy drug groups and without drugs taken off
+15         **	treatment within the same line.
+16         **	Second, it generates "noise" in the ideal dataset to make it more
+17         **	realistic and useful for testing the features of the medical therapy line
+18         **	algorithm.
+19         **
+20         **	In the simulated data (simulated_population_final) each line has an:
+21         **	id:												patients' id
+22         **	_medical_t_line:			    Sequential number of the medical therapy line.
+23         **	medical_t_line_start:		  Start date of the line.
+24         **	medical_t_line_end:			  End date of the line.
+25         **	medical_t_date:				    Date of medical therapy.
+26         **	_medical_t_record_number: Sequential number of the medical therapy within
+27         **														it's line.
+28         **	medical_t_group_n:				Medical therapy group definition for the
+29         **														medical therapy record. Numeric value (1:10).
+30         ** 	medical_t_group_list:			List of medical therapy groups used in the line.
+31         **	unspec_m_t_group_list:		List of medical therapy groups that could be behind
+32         **														an unspecified drug code.
+33         **
+34         **	As a last step, the simulated data is split into two datasets, which can be
+35         **	used to test the macro %medical_therapy_line_algorithm():
+36         **	simulated_population
+37         **	simulated_population_medical_t_drugs
+38         **
+39         **	Random variables:
+40         **	-----------------
+41         **	j:										Random number of medical therapy lines (generated
+42         **												for each patient id). The name of this variable in the
+43         **												final dataset is _medical_t_line.
+44         **	k:										Random number of medical therapy records in the
+45         **												medical therapy line (generated for each
+46         **												medical therapy line). The name of this variable
+47         **												in the final dataset is _medical_t_record_number.
+48         **
+49         **************************************************************************************
+50         ** AUTHOR:			   Bianka Darvalics
+51         ** CREATION DATE:	 15.09.2020
+52         **************************************************************************************
+53         *************************************************************************************/
+54
+55
+56
+57         /*
+58         Predefined macro variables:
+59         ---------------------------
+60         Note, that these are arbitrary values, and can be changed, if some other
+61         characteristics seem more reasonable.
+62         */
+63         /*Number of patient id-s with both specified and unspecified anti-neoplastic
+64         drug records.*/
+65         %let N = 8;
+66
+67         /*Number of patient id-s with only unspecified medical therapy drug records.*/
+68         %let M = 4;
+69
+70         /*Seed for generated random values.*/
+71         %let seed = 123;
+72
+73         /*Maximum number of medical therapy lines a patient can have in the dataset.*/
+74         %let max_line_num = 7;
+75
+76         /*Maximum number of medical therapy drugs a patient can receive on the same date.*/
+77         %let max_number_of_drugs = 5;
+78
+79         /*Overall number of distinct medical therapy drug codes used in the dataset.
+80         The possible drug codes will be generated as a sequence:
+81         0, 1, 2, 3, ..., &medical_t_drug_all_N.*/
+82         %let medical_t_drug_all_N = 147;
+83
+84         /*Number of days allowed between 2 consecutive medical therapy records to
+85         consider them as records from the same line.*/
+86         %let days = 45;
+87
+88         /*Start date of the interval for the first medical therapy record.*/
+89         %let medical_t_interval_start = mdy(1,1,2005);
+90
+91         /*End date of the interval for the first medical therapy record.*/
+92         %let medical_t_interval_end = mdy(1,1,2010);
+93
+94         /*Start date of follow-up.*/
+95         %let follow_up_start_date = mdy(12,31,2004);
+96
+97         /*End date of follow-up. Patients shouldn't have medical therapy records
+98         after this date.*/
+99         %let follow_up_end_date = mdy(12,31,2019);
+100
+101        /*List of all medical therapy groups in the correct order.*/
+102        %let medical_t_group_list = PD-L1/PD-1+Chemo+TKI+AI+PARP+HER-2+IFN-alpha+BCG+Other+Unspec;
+103
+104        /*Number of specified medical therapy groups.*/
+105        %let medical_t_group_num = 9;
+106
+107        /*Maximum number of medical therapy groups included in the list of
+108        specified medical therapy for the unspecified records.*/
+109        %let max_num_of_m_t_gr = 4;
+110
+111        /***** Medical therapy group drug codes *******/
+112        /*PD-L1/PD-1 immune checkpoint inhibitors*/
+113        %let PD_L1_drugs			= 108;
+114
+115        /*Chemotherapy*/
+116        %let chemo_drugs 			= 1 3 9 11 13 14 15 16 19 20 22 25 27 28 30 32
+117        												33 35 36 37 38 39 40 42 44 46 48 50 51 52 53
+118        												55 56 57 58 59 66 67 68 70 71 78 79 80 82 85
+119        												86 88 89 90 93 94 95 96 98 99 115;
+120
+121        /*Tyrosine kinase inhibitors*/
+122        %let TKI_drugs 				= 2 4 5 6 7 12 17 18 21 23 24 26 29 31 34 41 43
+123        												45 47 49 54 60 61 62 63 65 69 72 73 75 76 77
+124        												83 84 87 91 110 111 112 113;
+125
+126        /*Angionesis inhibitors*/
+127        %let AI_drugs					= 81 102 103 104 105 106;
+128
+129        /*Poly ADP ribose polymorase inhibitors*/
+130        %let PARP_drugs				= 100;
+131
+132        /*Human epidermal growth factor receptor 2 antibody*/
+133        %let HER_2_drugs			= 101;
+134
+135        /*Alfa-interferon and interleukin-2*/
+136        %let IFN_alpha_drugs	= 107;
+137
+138        /*Bacille calmette Guerin*/
+139        %let BCG_drugs				= 109;
+140
+141        /*other specified medical therapy*/
+142        %let other_drugs			= 8 10 64 74 92 97 114 116 117 118 119 120 121
+143        												122 123 124 125 126 127 128 129 130 131 132
+144        												133 134 135 136 137 138 139 140 141 142 143
+145        												144 145 146 147;
+146
+147        %let unspec_drugs			= 0;
+148        /**********************************************/
+149
+150
+151
+152        /***** Create an ideal medical therapy dataset ************************/
+153        data _simulated_population_00(rename=(i=id j=_medical_t_line k=_medical_t_record_number));
+154        	call streaminit(&seed);
+155        	format medical_t_line_start medical_t_line_end medical_t_date date9.;
+156        	do i = 1 to &N;
+157        		retain prev_medical_t_line_end medical_t_date;
+158        		a = &medical_t_interval_start;
+159        		b = &medical_t_interval_end;
+160        		prev_medical_t_line_end = a + floor((b-a) * rand('Uniform'));
+161
+162        		do j = 1 to min(round(1 + rand('Poisson',1)),&max_line_num)
+163        					until (prev_medical_t_line_end >= &follow_up_end_date - &days);
+164
+165        			medical_t_line_start = prev_medical_t_line_end + round(200 * (rand('Uniform')));
+166
+167        			do k = 1 to min(round(1 + abs(rand('Normal',10,5))),30);
+168        				if k = 1 then medical_t_date = medical_t_line_start;
+169        				else do;
+170        					medical_t_date =
+171        						min(medical_t_date + max(abs(round(rand('Normal',30,20))),1),
+172        								&follow_up_end_date - &days);
+173        				end;
+174        				medical_t_line_end = medical_t_date + &days;
+175        				output;
+176        			end;
+177
+178        			prev_medical_t_line_end = medical_t_line_end;
+179        		end;
+180        	end;
+181        	drop prev_medical_t_line_end a b;
+182        run;
+
+NOTE: The data set WORK._SIMULATED_POPULATION_00 has 237 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+183
+184        /*Delete those records that were after the end of follow-up date - &days.*/
+185        proc sort data = _simulated_population_00 nodupkey;
+186        	by id medical_t_line_start medical_t_line_end medical_t_date;
+187        run;
+NOTE: There were 100 observations read from the data set WORK._SIMULATED_POPULATION_00.
+NOTE: 0 observations with duplicate key values were deleted.
+NOTE: The data set WORK._SIMULATED_POPULATION_00 has 100 observations and 6 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+188
+189        data _simulated_population_01;
+190        	set _simulated_population_00;
+191        	by id medical_t_line_start medical_t_line_end;
+192        	if first.medical_t_line_end;
+193        run;
+
+NOTE: There were 100 observations read from the data set WORK._SIMULATED_POPULATION_00.
+NOTE: The data set WORK._SIMULATED_POPULATION_01 has 100 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+194
+195        data _simulated_population_02;
+196        	set _simulated_population_01;
+197        	by id medical_t_line_start medical_t_line_end;
+198        	if last.medical_t_line_start;
+199        run;
+
+NOTE: There were 100 observations read from the data set WORK._SIMULATED_POPULATION_01.
+NOTE: The data set WORK._SIMULATED_POPULATION_02 has 9 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+200
+201        proc sort data = _simulated_population_02;
+202        	by id descending _medical_t_line;
+203        run;
+NOTE: There were 9 observations read from the data set WORK._SIMULATED_POPULATION_02.
+NOTE: The data set WORK._SIMULATED_POPULATION_02 has 9 observations and 6 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+204
+205        data _simulated_population_03;
+206        	set _simulated_population_02;
+207        	by id descending _medical_t_line;
+208        	retain prev_medical_t_line_start;
+209
+210        	if first.id then prev_medical_t_line_start = medical_t_line_start;
+211        	 else if medical_t_line_end >= prev_medical_t_line_start then do;
+212        	 	medical_t_line_end = prev_medical_t_line_start - 1;
+213        		prev_medical_t_line_start = medical_t_line_start;
+214        	 end;
+215        	 else prev_medical_t_line_start = medical_t_line_start;
+216
+217        	keep id medical_t_line_start medical_t_line_end _medical_t_line;
+218        run;
+
+NOTE: There were 9 observations read from the data set WORK._SIMULATED_POPULATION_02.
+NOTE: The data set WORK._SIMULATED_POPULATION_03 has 9 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+219
+220        proc sort data = _simulated_population_03;
+221        	by id _medical_t_line;
+222        run;
+NOTE: There were 9 observations read from the data set WORK._SIMULATED_POPULATION_03.
+NOTE: The data set WORK._SIMULATED_POPULATION_03 has 9 observations and 4 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+223        proc sql;
+224        	create table _simulated_population_04 as
+225        	select a.id, a.medical_t_line_start, b.medical_t_line_end, a.medical_t_date,
+226        			a._medical_t_line, a._medical_t_record_number
+227        	from _simulated_population_01 as a
+228        	left join _simulated_population_03 as b
+229        	on a.id = b.id and a.medical_t_line_start = b.medical_t_line_start
+230        	order by a.id, a._medical_t_line, a.medical_t_date;
+NOTE: Table WORK._SIMULATED_POPULATION_04 created, with 100 rows and 6 columns.
+231        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.03 seconds
+      cpu time            0.03 seconds
+      
+
+232
+233        /*
+234        Generate medical therapy drugs for each line. For each medical therapy
+235        line a random number of medical therapy drugs
+236        (maximum number = &max_number_of_drugs) will be chosen without replacement
+237        from the possible medical therapy drug list (&list_of_medical_t_drugs) and they
+238        will be retained through out all medical therapy dates within the line.
+239        This way each patient id will have "perfect" records within the line.
+240
+241        Macro variables:
+242        ----------------
+243        list_of_medical_t_drugs:	List of possible medical therapy drugs.
+244        max_number_of_drugs:			Maximum number of medical therapy drugs is plausible to
+245        													have within one line.
+246
+247        Random variables:
+248        -----------------
+249        num_of_drugs_in_line:			Random number of medical therapy drugs asigned to the line.
+250        _medical_t_drug_group{i}:	Random medical therapy drug chosen without replacement.
+251        index_random_drug:				Random index to point on a number in the decreasing list of
+252        													medical therapy drugs.
+253
+254        Other help varables:
+255        --------------------
+256        drug_list:								Overall medical therapy drug list.
+257        drug_list_WOR:						Decreasing list of medical therapy drugs (due to without
+258        													replacement technic).
+259        length_drug_list:					Length of the decreasing list of medical therapy drugs.
+260        */
+261
+262        /*Create a macro variable with all the possible medical therapy drug groups
+263        in one string separated by $ $, like: "$1$ $2$ $3$ $4$...$&medical_t_drug_all_N$".*/
+264        data _dummy_medical_t_drug_(rename=(i=medical_t_drug_group));
+265        	do i = 1 to &medical_t_drug_all_N;
+266        		output;
+267        	end;
+268        run;
+
+NOTE: The data set WORK._DUMMY_MEDICAL_T_DRUG_ has 147 observations and 1 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+269        proc sql noprint;
+270        	select medical_t_drug_group into :list_of_medical_t_drugs separated by '$ $'
+271        		from _dummy_medical_t_drug_;
+272        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+273        %let list_of_medical_t_drugs = $&list_of_medical_t_drugs$;
+274        %put &list_of_medical_t_drugs;
+$1$ $2$ $3$ $4$ $5$ $6$ $7$ $8$ $9$ $10$ $11$ $12$ $13$ $14$ $15$ $16$ $17$ $18$ $19$ $20$ $21$ $22$ $23$ $24$ $25$ $26$ $27$ $28$ $29$ $30$ $31$ $32$ $33$ $34$ $35$ $36$ $37$ $38$ $39$ $40$ $41$ $42$ $43$ $44$ $45$ $46$ $47$ $48$ $49$ $50$ $51$ $52$ $53$ $54$ $55$ $56$ $57$ $58$ $59$ $60$ $61$ $62$ $63$ $64$ $65$ $66$ $67$ $68$ $69$ $70$ $71$ $72$ $73$ $74$ $75$ $76$ $77$ $78$ $79$ $80$ $81$ $82$ $83$ $84$ $85$ $86$ $87$ $88$ $89$ $90$ $91$ $92$ $93$ $94$ $95$ $96$ $97$ $98$ $99$ $100$
+275
+276        data _simulated_population_05;
+277        	set _simulated_population_04;
+278        	by id _medical_t_line;
+279        	array _medical_t_drug_group {&max_number_of_drugs};
+280        	retain _medical_t_drug_group: num_of_drugs_in_line drug_list_WOR;
+281
+282        	call streaminit(&seed);
+283
+284        	drug_list = "&list_of_medical_t_drugs.";
+285        	/*Intialize the entire drug list [1:&medical_t_drug_all_N].*/
+286        	if first.id then drug_list_WOR = "&list_of_medical_t_drugs.";
+287        	if first._medical_t_line then do;
+288        		num_of_drugs_in_line = min(round(1 + abs(rand('Normal',0,1))),&max_number_of_drugs);
+289        		do i = 1 to &max_number_of_drugs;
+290        			if i <= num_of_drugs_in_line
+291        				then do;
+292        					length_drug_list = countw(drug_list_WOR);
+293        					index_random_drug = max(ceil(length_drug_list * rand('Uniform')),1);
+294        					_medical_t_drug_group{i} = scan(drug_list_WOR,index_random_drug);
+295        					word = "$"||trim(left(put(_medical_t_drug_group{i},3.)))||"$";
+296        					drug_list_WOR = tranwrd(drug_list_WOR,trim(word),"");
+297        				end;
+298
+299        			else _medical_t_drug_group{i} =.;
+300        		end;
+301        	end;
+302        	drop i drug_list drug_list_WOR index_random_drug length_drug_list word;
+303        run;
+NOTE: The quoted string currently being processed has become more than 262 bytes long.  You might have unbalanced quotation marks.
+NOTE: The quoted string currently being processed has become more than 262 bytes long.  You might have unbalanced quotation marks.
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      294:33
+
+NOTE: There were 100 observations read from the data set WORK._SIMULATED_POPULATION_04.
+NOTE: The data set WORK._SIMULATED_POPULATION_05 has 100 observations and 12 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+304
+305
+306
+307
+308        /*
+309        Define medical therapy groups for the choosen medical therapy drugs using
+310        the Danish therapeutic code specifications.
+311        */
+312        data _simulated_population_06;
+313        	set _simulated_population_05;
+314        	format medical_t_group_l $20. medical_t_group_n 2.;
+315        	array mt _medical_t_drug_group:;
+316
+317        	do i = 1 to &max_number_of_drugs;
+318        		if mt(i) in (&PD_L1_drugs) then do;
+319        			medical_t_group_l = "PD-L1/PD-1";
+320        			medical_t_group_n = 1;
+321        			output;
+322        		end;
+323        		else if mt(i) in (&chemo_drugs) then do;
+324        			medical_t_group_l = "Chemo";
+325        			medical_t_group_n = 2;
+326        			output;
+327        		end;
+328        		else if mt(i) in (&TKI_drugs) then do;
+329        			medical_t_group_l = "TKI";
+330        			medical_t_group_n = 3;
+331        			output;
+332        		end;
+333        		else if mt(i) in (&AI_drugs) then do;
+334        			medical_t_group_l = "AI";
+335        			medical_t_group_n = 4;
+336        			output;
+337        		end;
+338        		else if mt(i) in (&PARP_drugs) then do;
+339        			medical_t_group_l = "PARP";
+340        			medical_t_group_n = 5;
+341        			output;
+342        		end;
+343        		else if mt(i) in (&HER_2_drugs) then do;
+344        			medical_t_group_l = "HER-2";
+345        			medical_t_group_n = 6;
+346        			output;
+347        		end;
+348        		else if mt(i) in (&IFN_alpha_drugs) then do;
+349        			medical_t_group_l = "IFN-alpha";
+350        			medical_t_group_n = 7;
+351        			output;
+352        		end;
+353        		else if mt(i) in (&BCG_drugs) then do;
+354        			medical_t_group_l = "BCG";
+355        			medical_t_group_n = 8;
+356        			output;
+357        		end;
+358        		else if mt(i) in (&other_drugs) then do;
+359        			medical_t_group_l = "Other";
+360        			medical_t_group_n = 9;
+361        			output;
+362        		end;
+363        		else if mt(i) in (&unspec_drugs) then do;
+364        			medical_t_group_l = "Unspec";
+365        			medical_t_group_n = 10;
+366        			output;
+367        		end;
+368        	end;
+369
+370        	drop i;
+371        run;
+
+NOTE: There were 100 observations read from the data set WORK._SIMULATED_POPULATION_05.
+NOTE: The data set WORK._SIMULATED_POPULATION_06 has 155 observations and 14 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+372
+373        proc sort data = _simulated_population_06;
+374        	by id medical_t_line_start medical_t_date medical_t_group_n;
+375        run;
+NOTE: There were 100 observations read from the data set WORK._SIMULATED_POPULATION_06.
+NOTE: The data set WORK._SIMULATED_POPULATION_06 has 100 observations and 14 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+376
+377        proc transpose data = _simulated_population_06
+378              					out = _medical_t_group_l(drop = _NAME_)
+379              					prefix = _medical_t_group_l;
+380        	var medical_t_group_l;
+381        	by id medical_t_date;
+382        run;
+NOTE: The data set WORK._MEDICAL_T_GROUP_L has 72 observations and 4 variables.
+NOTE: PROCEDURE TRANSPOSE used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+383
+384        data _simulated_population_07;
+385        	merge _simulated_population_06(in=q1 drop = medical_t_group_n medical_t_group_l)
+386        				_medical_t_group_l(in=q2);
+387        	by id medical_t_date;
+388        	if q1 and q2;
+389        run;
+
+NOTE: There were 100 observations read from the data set WORK._SIMULATED_POPULATION_06.
+NOTE: There were 72 observations read from the data set WORK._MEDICAL_T_GROUP_L.
+NOTE: The data set WORK._SIMULATED_POPULATION_07 has 100 observations and 14 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+390
+391        data _simulated_population_08;
+392        	set _simulated_population_07;
+393        	by id medical_t_date;
+394        	if first.medical_t_date;
+395        run;
+
+NOTE: There were 100 observations read from the data set WORK._SIMULATED_POPULATION_07.
+NOTE: The data set WORK._SIMULATED_POPULATION_08 has 72 observations and 14 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+396
+397        data _simulated_population_09;
+398        	set _simulated_population_08;
+399        	array mtg _medical_t_group_l:;
+400        	format medical_t_group_list $50.;
+401
+402        	do i=1 to dim(mtg) until(mtg(i)="");
+403        		if i = 1 and mtg(1) ^="" then medical_t_group_list = mtg(1);
+404        			else if mtg(i) ^="" then do;
+405        				if findw(medical_t_group_list, trim(left(mtg(i)))) = 0 then
+406        					medical_t_group_list = catt(medical_t_group_list,"+",mtg(i));
+407        			end;
+408        	end;
+409        	drop i _medical_t_group_l:;
+410        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_08.
+NOTE: The data set WORK._SIMULATED_POPULATION_09 has 72 observations and 13 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+411
+412
+413        /***** Generate some noise in the ideal dataset ***************************/
+414        /*
+415        Step 1:
+416        -------
+417        Randomly remove some medical therapy drugs from random records (except for
+418        the first record in the line) within the medical therapy line. This
+419        way the algorithm will be testable on those cases where the patients have
+420        some drugs removed (and possibly added back later on) from their therapy
+421        due to eg. side effects.
+422
+423        Step 2:
+424        -------
+425        Define a random interval [interval_start, interval_end] within records
+426        could be randomly set to unspecified medical therapy drugs. This way the
+427        algorithm will be testable on those cases, where the patient has an
+428        unspecified record between (at least) 2 specified records for the same
+429        medical therapy line.
+430
+431        Step 3:
+432        -------
+433        Define the previous medical therapy date (prev_medical_t_date) and the
+434        next medical therapy date (next_medical_t_date) for each medical
+435        therapy record within the line. Randomly set some specified medical
+436        therapy records to unspecified, if the record fulfills the &days-criteria,
+437        eg. there's no more than &days has ellapsed since previous or next specified
+438        medical therapy record. This way the algorithm will be testable
+439        on those cases, where the patient has an unspecified record "close" enough
+440        (within prespecified &days days) to a specified record, which suggest it
+441        belongs to the same medical therapy line.
+442
+443        Step 4:
+444        -------
+445        Define some noise for the list of specified medical therapy groups the
+446        unspecified record could belong to (unspec_m_t_group_list), by randomly
+447        adding additional medical therapy groups to the list, or removing some
+448        (without creating an empty list).
+449
+450        Step 5:
+451        -------
+452        Simulate data with only unspecified drugs, and add it to the other
+453        simulated dataset.
+454        */
+455
+456
+457        /****** Step 1 ***********/
+458        /*
+459        Calculated variable:
+460        --------------------
+461        num_of_records_in_line:	Number of medical therapy records in the line.
+462        num_of_drugs_deleted:		Number of medical therapy drugs that could be
+463        												potentially removed.
+464        */
+465        proc sql;
+466        	create table _simulated_population_10 as
+467        	select *, count(_medical_t_line) as num_of_records_in_line
+468        	from _simulated_population_09
+469        	group by id, _medical_t_line
+470        	order by id, _medical_t_line, medical_t_date;
+NOTE: The query requires remerging summary statistics back with the original data.
+NOTE: Table WORK._SIMULATED_POPULATION_10 created, with 72 rows and 14 columns.
+471        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+472
+473        data _simulated_population_11;
+474        	set _simulated_population_10;
+475        	by id _medical_t_line;
+476        	retain num_of_drugs_deleted;
+477        	if first._medical_t_line then
+478        		num_of_drugs_deleted = 1 + floor((num_of_drugs_in_line - 1) * rand('Uniform'));
+479        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_10.
+NOTE: The data set WORK._SIMULATED_POPULATION_11 has 72 observations and 15 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+480
+481        data _simulated_population_12;
+482        	set _simulated_population_11;
+483        	array cd _medical_t_drug_group: ;
+484
+485        	call streaminit(&seed);
+486
+487        	if num_of_drugs_in_line > 1 and _medical_t_record_number > 1 then do;
+488        		do i = 1 to num_of_drugs_deleted;
+489        			j = max(ceil(num_of_drugs_in_line * rand('Uniform')),1);
+490        			LessDrug = rand('Binomial',.30,1);
+491        			if LessDrug = 1 then cd(j) =.;
+492        		end;
+493        	end;
+494        	drop i j;
+495        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_11.
+NOTE: The data set WORK._SIMULATED_POPULATION_12 has 72 observations and 16 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+496
+497
+498        /****** Step 2 ***********/
+499        data _simulated_population_13;
+500        	set _simulated_population_12;
+501        	by id _medical_t_line medical_t_date;
+502        	array cd _medical_t_drug_group: ;
+503        	retain modify_yn interval_start interval_end;
+504
+505        	call streaminit(&seed);
+506
+507        	if first._medical_t_line then do;
+508        		modify_yn = rand('Binomial',.50,1);
+509        		interval_start = 1 + floor((num_of_records_in_line-1) * rand('Uniform'));
+510        		interval_end = interval_start +
+511        						floor((num_of_records_in_line-interval_start) * rand('Uniform'));
+512        	end;
+513        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_12.
+NOTE: The data set WORK._SIMULATED_POPULATION_13 has 72 observations and 19 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+514
+515        data _simulated_population_14;
+516        	set _simulated_population_13;
+517        	format unspec_m_t_group_list $50.;
+518        	array cd _medical_t_drug_group: ;
+519        	if interval_start < _medical_t_record_number < interval_end and modify_yn = 1 then do;
+520        		do i = 1 to num_of_drugs_in_line;
+521        			if i = 1 then cd(i) = 0;
+522        			else cd(i) = .;
+523        		end;
+524        		unspec_m_t_group_list = medical_t_group_list;
+525        		medical_t_group_list = 'Unspec';
+526        	end;
+527        	drop modify_yn;
+528        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_13.
+NOTE: The data set WORK._SIMULATED_POPULATION_14 has 72 observations and 20 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+529
+530
+531        /****** Step 3 ***********/
+532        data _simulated_population_15;
+533        	set _simulated_population_14;
+534        	by id _medical_t_line medical_t_date;
+535        	retain _medical_t_date;
+536        	format prev_medical_t_date date9.;
+537        	if first._medical_t_line then _medical_t_date = medical_t_date;
+538        	else do;
+539        		prev_medical_t_date = _medical_t_date;
+540        		_medical_t_date = medical_t_date;
+541        	end;
+542        	drop _medical_t_date;
+543        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_14.
+NOTE: The data set WORK._SIMULATED_POPULATION_15 has 72 observations and 21 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+544
+545        proc sort data = _simulated_population_15;
+546        	by id descending _medical_t_line descending medical_t_date;
+547        run;
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_15.
+NOTE: The data set WORK._SIMULATED_POPULATION_15 has 72 observations and 21 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+548
+549        data _simulated_population_16;
+550        	set _simulated_population_15;
+551        	by id descending _medical_t_line descending medical_t_date;
+552        	retain _medical_t_date;
+553        	format next_medical_t_date date9.;
+554        	if first._medical_t_line then _medical_t_date = medical_t_date;
+555        	else do;
+556        		next_medical_t_date = _medical_t_date;
+557        		_medical_t_date = medical_t_date;
+558        	end;
+559        	drop _medical_t_date;
+560        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_15.
+NOTE: The data set WORK._SIMULATED_POPULATION_16 has 72 observations and 22 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+561
+562        proc sort data = _simulated_population_16;
+563        	by id _medical_t_line medical_t_date;
+564        run;
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_16.
+NOTE: The data set WORK._SIMULATED_POPULATION_16 has 72 observations and 22 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+565
+566        data _simulated_population_17;
+567        	set _simulated_population_16;
+568        	format unspec_m_t_group_list $50.;
+569        	array cd _medical_t_drug_group: ;
+570
+571        	call streaminit(&seed);
+572
+573        	modify_bef = rand('Binomial',.50,1);
+574        	modify_aft = rand('Binomial',.50,1);
+575        	if _medical_t_record_number < interval_start and modify_bef = 1 and LessDrug = 0 and
+576        		next_medical_t_date <= medical_t_date + &days then do;
+577        			do i = 1 to num_of_drugs_in_line;
+578        				if i = 1 then cd(i) = 0;
+579        				else cd(i) = .;
+580        			end;
+581        			unspec_m_t_group_list = medical_t_group_list;
+582        			medical_t_group_list = 'Unspec';
+583        	end;
+584        	else if _medical_t_record_number > interval_end and modify_aft = 1 and LessDrug = 0 and
+585        		medical_t_date <= prev_medical_t_date + &days  then do;
+586        			do i = 1 to num_of_drugs_in_line;
+587        				if i = 1 then cd(i) = 0;
+588        				else cd(i) = .;
+589        			end;
+590        			unspec_m_t_group_list = medical_t_group_list;
+591        			medical_t_group_list = 'Unspec';
+592        	end;
+593        	keep id medical_t_line_start medical_t_line_end _medical_t_line medical_t_date
+594        				_medical_t_drug_group: num_of_drugs_in_line medical_t_group_list
+595        				unspec_m_t_group_list;
+596        run;
+NOTE: Missing values were generated as a result of performing an operation on missing values.
+      Each place is given by: (Number of times) at (Line):(Column).
+NOTE: A missing value is less than every number, so comparisons were true for missing
+      values. To leave them out, write "not missing(x) and" before the comparison.
+      Each place is given by: (Number of times) at (Line):(Column).
+      6 at 575:30
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_16.
+NOTE: The data set WORK._SIMULATED_POPULATION_17 has 72 observations and 13 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+597
+598
+599        /****** Step 4 ***********/
+600        /*
+601        Calculated variable:
+602        --------------------
+603        unspec_m_t_group_list:		list of specified medical therapy groups the
+604        													unspecified record belongs to.
+605        */
+606        data _simulated_population_18;
+607        	set _simulated_population_17;
+608
+609        	call streaminit(&seed);
+610
+611        	modify_yn = rand('Binomial',.70,1);
+612
+613        	length = countw(unspec_m_t_group_list,'+');
+614
+615        	if length > 1 and modify_yn = 1 then do;
+616        		index = max(ceil(length * rand('Uniform')),1);
+617        		m_t_group = scan(unspec_m_t_group_list,index,'+');
+618        		if 1 <= index < length then word = catt(m_t_group,'+');
+619        		else if index = length then word = catt('+',m_t_group);
+620        		unspec_m_t_group_list = transtrn(unspec_m_t_group_list,trim(word),trimn(""));
+621        	end;
+622
+623        	if length = 1 and modify_yn = 1 and unspec_m_t_group_list^ = '' then do;
+624        		index = max(ceil(&medical_t_group_num * rand('Uniform')),1);
+625        		m_t_group = scan("&medical_t_group_list.",index,'+');
+626
+627        		place_m_t_group = findw("&medical_t_group_list.", trim(unspec_m_t_group_list));
+628        		place_m_t_group_new = findw("&medical_t_group_list.", trim(m_t_group));
+629        		if m_t_group ^= unspec_m_t_group_list then do;
+630        			if place_m_t_group < place_m_t_group_new
+631        				then unspec_m_t_group_list = catt(unspec_m_t_group_list,'+',m_t_group);
+632        			else if place_m_t_group > place_m_t_group_new
+633        				then unspec_m_t_group_list = catt(m_t_group,'+',unspec_m_t_group_list);
+634        		end;
+635        	end;
+636
+637        	drop modify_yn m_t_group word length index place_m_t_group place_m_t_group_new;
+638        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_17.
+NOTE: The data set WORK._SIMULATED_POPULATION_18 has 72 observations and 13 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+639
+640
+641        /*Create long formated data from the final version of the simulated data
+642        with the noise*/
+643        data _simulated_population_19;
+644        	set _simulated_population_18;
+645        	array cd _medical_t_drug_group: ;
+646        	do i = 1 to num_of_drugs_in_line;
+647        		if cd(i) ^=. then do;
+648        			medical_t_drug_group = cd(i);
+649        			output;
+650        		end;
+651        	end;
+652        	drop i num_of_drugs_in_line _medical_t_drug_group:;
+653        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_18.
+NOTE: The data set WORK._SIMULATED_POPULATION_19 has 84 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+654
+655
+656        /****** Step 5 ***********/
+657
+658        /*
+659        Generate some random specified medical therapy list to choose from
+660        It is now relative to the number of medical therapy groups in the list
+661        eg. the lists with less medical therapy groups are more common.
+662        Macro variable:
+663        ---------------
+664        list_of_medical_t_group_list:		List of the all possible medical therapy
+665        																group lists.
+666        length_of_m_t_gr_list:					Length of the list above.
+667        */
+668        %macro loop(index,index_var);
+669        	add_to_list = scan("&medical_t_group_list.",&index_var,"+");
+670        	_medical_t_drug_group_list{&index + 1} = catt(_medical_t_drug_group_list{&index},"+",add_to_list);
+671        	do m = &index + 2 to &max_num_of_m_t_gr;
+672        		_medical_t_drug_group_list{m} = '';
+673        	end;
+674        	output;
+675        %mend;
+676
+677        data All_medical_t_gr_combination_00;
+678        	array _medical_t_drug_group_list {&max_num_of_m_t_gr} $50.;
+679
+680        	do i = 1 to &medical_t_group_num;
+681
+682        		main_medical_t_group_n = i;
+683        		main_medical_t_group = scan("&medical_t_group_list.",i,"+");
+684
+685        		_medical_t_drug_group_list{1} = main_medical_t_group;
+686        		do m = 2 to &max_num_of_m_t_gr;;
+687        			_medical_t_drug_group_list{m} = '';
+688        		end;
+689        		output;
+690
+691        		do j = i + 1 to &medical_t_group_num;
+692         			%loop(1,j);
+693        			do k = j + 1 to &medical_t_group_num;
+694        				%loop(2,k);
+695        				do l = k + 1 to &medical_t_group_num;
+696        					%loop(3,l);
+697        				end;
+698        			end;
+699        		end;
+700        	end;
+701        	drop i j k l m add_to_list;
+702        run;
+
+NOTE: The data set WORK.ALL_MEDICAL_T_GR_COMBINATION_00 has 255 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+703
+704        data All_medical_t_gr_combination_01;
+705        	set All_medical_t_gr_combination_00;
+706        	format medical_t_group_list $50.;
+707        	array mt _medical_t_drug_group_list:;
+708        	do i = 1 to &max_num_of_m_t_gr;
+709        		if mt(i) ^= '' then do;
+710        			medical_t_group_list = mt(i);
+711        			output;
+712        		end;
+713        	end;
+714        	keep main_medical_t_group_n main_medical_t_group medical_t_group_list;
+715        run;
+
+NOTE: There were 100 observations read from the data set WORK.ALL_MEDICAL_T_GR_COMBINATION_00.
+NOTE: The data set WORK.ALL_MEDICAL_T_GR_COMBINATION_01 has 347 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+716
+717        proc sort data = All_medical_t_gr_combination_01
+718        						out = All_medical_t_gr_combination(keep=medical_t_group_list);
+719        	by main_medical_t_group_n medical_t_group_list;
+720        run;
+NOTE: There were 100 observations read from the data set WORK.ALL_MEDICAL_T_GR_COMBINATION_01.
+NOTE: The data set WORK.ALL_MEDICAL_T_GR_COMBINATION has 100 observations and 1 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+721
+722        proc sql noprint;
+723        	select medical_t_group_list into :list_of_medical_t_group_list separated by '$'
+724        		from All_medical_t_gr_combination;
+725        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+726        %let length_of_m_t_gr_list = %sysfunc(countw(&list_of_medical_t_group_list,"$"));
+727
+728        data _simulated_population_20(rename=(i=id j=_medical_t_line k=_medical_t_record_number));
+729        	call streaminit(&seed);
+730        	format medical_t_line_start medical_t_line_end medical_t_date date9.
+731        					medical_t_group_list $50. unspec_m_t_group_list $50.;
+732        	do i = &N + 1 to &N + &M;
+733        		retain prev_medical_t_line_end medical_t_date;
+734        		a = &medical_t_interval_start;
+735        		b = &medical_t_interval_end;
+736
+737        		prev_medical_t_line_end = a + floor((b-a) * rand('Uniform'));
+738
+739        		do j = 1 to min(round(1 + rand('Poisson',1)),&max_line_num)
+740        				until (prev_medical_t_line_end >= &follow_up_end_date - &days);;
+741
+742        			medical_t_line_start = prev_medical_t_line_end + max(round(200 * (rand('Uniform'))),&days+1);
+743        			index = max(ceil(&length_of_m_t_gr_list * rand('Uniform')),1);
+744        			unspec_m_t_group_list = scan("&list_of_medical_t_group_list.",index,"$");
+745
+746        			do k = 1 to min(round(1 + abs(rand('Normal',10,5))),30);
+747        				if k = 1 then medical_t_date = medical_t_line_start;
+748        				else do;
+749        					medical_t_date =
+750        						min(medical_t_date + min(max(abs(round(rand('Normal',30,20))),1),&days),
+751        								&follow_up_end_date - &days);
+752        				end;
+753        				medical_t_line_end = medical_t_date + &days;
+754        				medical_t_drug_group = 0;
+755        				medical_t_group_list = 'Unspec';
+756        				output;
+757        			end;
+758
+759        			prev_medical_t_line_end = medical_t_date;
+760        			output;
+761        		end;
+762        	end;
+763        	drop prev_medical_t_line_end a b index;
+764        run;
+NOTE: The quoted string currently being processed has become more than 262 bytes long.  You might have unbalanced quotation marks.
+
+NOTE: The data set WORK._SIMULATED_POPULATION_20 has 79 observations and 9 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+765
+766
+767        /*Delete those records that were after the end of follow-up date - &days.*/
+768        proc sort data = _simulated_population_20 nodupkey;
+769        	by id medical_t_line_start medical_t_line_end medical_t_date;
+770        run;
+NOTE: There were 79 observations read from the data set WORK._SIMULATED_POPULATION_20.
+NOTE: 7 observations with duplicate key values were deleted.
+NOTE: The data set WORK._SIMULATED_POPULATION_20 has 72 observations and 9 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+771
+772        data _simulated_population_21;
+773        	set _simulated_population_20;
+774        	by id medical_t_line_start medical_t_line_end;
+775        	if first.medical_t_line_end;
+776        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_20.
+NOTE: The data set WORK._SIMULATED_POPULATION_21 has 72 observations and 9 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+777
+778        data _simulated_population_22;
+779        	set _simulated_population_21;
+780        	by id medical_t_line_start medical_t_line_end;
+781        	if last.medical_t_line_start;
+782        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_21.
+NOTE: The data set WORK._SIMULATED_POPULATION_22 has 7 observations and 9 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+783
+784        proc sort data = _simulated_population_22;
+785        	by id descending _medical_t_line;
+786        run;
+NOTE: There were 7 observations read from the data set WORK._SIMULATED_POPULATION_22.
+NOTE: The data set WORK._SIMULATED_POPULATION_22 has 7 observations and 9 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+787
+788        data _simulated_population_23;
+789        	set _simulated_population_22;
+790        	by id descending _medical_t_line;
+791        	retain prev_medical_t_line_start;
+792
+793        	if first.id then prev_medical_t_line_start = medical_t_line_start;
+794        	 else if medical_t_line_end >= prev_medical_t_line_start then do;
+795        	 	medical_t_line_end = prev_medical_t_line_start - 1;
+796        		prev_medical_t_line_start = medical_t_line_start;
+797        	 end;
+798        	 else prev_medical_t_line_start = medical_t_line_start;
+799
+800        	keep id medical_t_line_start medical_t_line_end _medical_t_line;
+801        run;
+
+NOTE: There were 7 observations read from the data set WORK._SIMULATED_POPULATION_22.
+NOTE: The data set WORK._SIMULATED_POPULATION_23 has 7 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+802
+803        proc sort data = _simulated_population_23;
+804        	by id _medical_t_line;
+805        run;
+NOTE: There were 7 observations read from the data set WORK._SIMULATED_POPULATION_23.
+NOTE: The data set WORK._SIMULATED_POPULATION_23 has 7 observations and 4 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+806        proc sql;
+807        	create table _simulated_population_24 as
+808        	select a.id, a.medical_t_line_start, b.medical_t_line_end, a.medical_t_date,
+809        			a._medical_t_line, a._medical_t_record_number, a.medical_t_group_list,
+810        			a.unspec_m_t_group_list, a.medical_t_drug_group
+811        	from _simulated_population_21 as a
+812        	left join _simulated_population_23 as b
+813        	on a.id = b.id and a.medical_t_line_start = b.medical_t_line_start
+814        	order by a.id, a._medical_t_line, a.medical_t_date;
+NOTE: Table WORK._SIMULATED_POPULATION_24 created, with 72 rows and 9 columns.
+815        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.03 seconds
+      cpu time            0.03 seconds
+      
+
+816
+817        data _simulated_population_25;
+818        	set _simulated_population_24;
+819        	by id _medical_t_line medical_t_date;
+820
+821        	call streaminit(&seed);
+822
+823        	modify_yn = rand('Binomial',.70,1);
+824
+825        	length = countw(unspec_m_t_group_list,'+');
+826
+827        	if first._medical_t_line = 0 and length > 1 and modify_yn = 1 then do;
+828        		index = max(ceil(length * rand('Uniform')),1);
+829        		m_t_group = scan(unspec_m_t_group_list,index,'+');
+830        		if 1 <= index < length then word = catt(m_t_group,'+');
+831        		else if index = length then word = catt('+',m_t_group);
+832        		unspec_m_t_group_list = transtrn(unspec_m_t_group_list,trim(word),trimn(""));
+833        	end;
+834
+835        	if length = 1 and modify_yn = 1 and unspec_m_t_group_list^ = '' then do;
+836        		index = max(ceil(&medical_t_group_num * rand('Uniform')),1);
+837        		m_t_group = scan("&medical_t_group_list.",index,'+');
+838
+839        		place_m_t_group = findw("&medical_t_group_list.", trim(unspec_m_t_group_list));
+840        		place_m_t_group_new = findw("&medical_t_group_list.", trim(m_t_group));
+841        		if m_t_group ^= unspec_m_t_group_list then do;
+842        			if place_m_t_group < place_m_t_group_new
+843        				then unspec_m_t_group_list = catt(unspec_m_t_group_list,'+',m_t_group);
+844        			else if place_m_t_group > place_m_t_group_new
+845        				then unspec_m_t_group_list = catt(m_t_group,'+',unspec_m_t_group_list);
+846        		end;
+847        	end;
+848        	drop modify_yn index m_t_group place_m_t_group place_m_t_group_new
+849        				length word _medical_t_record_number;
+850        run;
+
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_24.
+NOTE: The data set WORK._SIMULATED_POPULATION_25 has 72 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+851
+852
+853
+854        /***** Create the final dataset of the population ***************************/
+855        data simulated_population_final;
+856        	set _simulated_population_19
+857        			_simulated_population_25;
+858        run;
+
+NOTE: There were 84 observations read from the data set WORK._SIMULATED_POPULATION_19.
+NOTE: There were 72 observations read from the data set WORK._SIMULATED_POPULATION_25.
+NOTE: The data set WORK.SIMULATED_POPULATION_FINAL has 156 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+859
+860        proc sort data = simulated_population_final;
+861        	by id medical_t_line_start medical_t_line_end;
+862        run;
+NOTE: There were 100 observations read from the data set WORK.SIMULATED_POPULATION_FINAL.
+NOTE: The data set WORK.SIMULATED_POPULATION_FINAL has 100 observations and 8 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+863
+864
+865        /*Create the 2 datasets for testing the medical therapy line defining
+866        macro %medical_therapy_line_algorithm()*/
+867        data simulated_population_m_t_drugs;
+868        	set simulated_population_final;
+869        	by id medical_t_line_start medical_t_line_end;
+870        	drop _medical_t_line medical_t_line_start medical_t_line_end;
+871        run;
+
+NOTE: There were 100 observations read from the data set WORK.SIMULATED_POPULATION_FINAL.
+NOTE: The data set WORK.SIMULATED_POPULATION_M_T_DRUGS has 100 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+872
+873        data simulated_population;
+874        	set simulated_population_final;
+875        	by id medical_t_line_start medical_t_line_end;
+876        	format index_date follow_up_end_date date9.;
+877        	if first.id;
+878        	index_date = &follow_up_start_date;
+879        	follow_up_end_date = &follow_up_end_date;
+880
+881        	keep id index_date follow_up_end_date;
+882        run;
+
+NOTE: There were 100 observations read from the data set WORK.SIMULATED_POPULATION_FINAL.
+NOTE: The data set WORK.SIMULATED_POPULATION has 7 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+883
+884
+885        /*Delete help datasets*/
+886        proc datasets nodetails nolist;
+887        	delete _simulated_population_: _dummy_medical_t_drug_
+888        					All_medical_t_gr_combination: _medical_t_group_l;
+889        run;
+890        quit;
+NOTE: Deleting WORK._SIMULATED_POPULATION_00 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_01 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_02 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_03 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_04 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_05 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_06 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_07 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_08 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_09 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_10 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_11 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_12 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_13 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_14 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_15 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_16 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_17 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_18 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_19 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_20 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_21 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_22 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_23 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_24 (memtype=DATA).
+NOTE: Deleting WORK._SIMULATED_POPULATION_25 (memtype=DATA).
+NOTE: Deleting WORK._DUMMY_MEDICAL_T_DRUG_ (memtype=DATA).
+NOTE: Deleting WORK.ALL_MEDICAL_T_GR_COMBINATION (memtype=DATA).
+NOTE: Deleting WORK.ALL_MEDICAL_T_GR_COMBINATION_00 (memtype=DATA).
+NOTE: Deleting WORK.ALL_MEDICAL_T_GR_COMBINATION_01 (memtype=DATA).
+NOTE: Deleting WORK._MEDICAL_T_GROUP_L (memtype=DATA).
+NOTE: PROCEDURE DATASETS used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+

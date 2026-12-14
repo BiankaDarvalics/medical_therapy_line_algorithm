@@ -1,0 +1,23 @@
+{
+  "_captured_at": "2026-12-14T22:36:14.604890Z",
+  "_captured_run_id": "r_839319333b634780aac25fb0833b89da",
+  "status": "ok",
+  "exit_code": 1,
+  "log_contains": [
+    "NOTE: The data set WORK._MEDICAL_T_DRUG_24 has 9 observations and 5 variables.",
+    "NOTE: The data set WORK._MEDICAL_T_LINE_L_00 has 88 observations and 9 variables."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [
+      "Variable medical_t_line already exists on file WORK.MEDICAL_T_LINE_DS.",
+      "Variable id already exists on file WORK.MEDICAL_T_LINE_DS.",
+      "Variable id already exists on file WORK.MEDICAL_T_LINE_DS_L.",
+      "Variable medical_t_date already exists on file WORK.MEDICAL_T_LINE_DS_L."
+    ],
+    "runtime_warnings": []
+  }
+}

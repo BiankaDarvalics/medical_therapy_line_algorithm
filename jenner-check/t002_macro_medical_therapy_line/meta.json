@@ -1,0 +1,7 @@
+{
+  "bundle": "t002_macro_medical_therapy_line",
+  "source_file": "Medical_therapy_line.sas",
+  "source_blob_sha": "0df441e97b120e69a18fd8fd39934c605c458036",
+  "source_commit": "8d3852df8f7548843d1ff9b624a8aeccd392de34",
+  "notes": "Simulated population (N=8, M=4) followed by the %medical_therapy_line() macro and the author's own documented example call; a PROC PRINT of the result was added."
+}
