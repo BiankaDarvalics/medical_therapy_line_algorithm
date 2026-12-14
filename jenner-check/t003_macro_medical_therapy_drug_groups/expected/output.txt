@@ -1,0 +1,44 @@
+                                                   The Jenner System               22:36 Monday, December 14, 2026     1
+
+                                           add_     medical_    medical_t_      medical_
+      Obs    id         date    code       code       t_date    drug_code     t_drug_group    medical_t_group_l
+
+        1     1    05JAN2012    BWHA117            05JAN2012    BWHA117             1         Chemo
+        2     1    05JAN2012    BWHA444            05JAN2012    BWHA444             2         TKI
+        3     1    05JAN2012    BWHA117            05JAN2012    BWHA117            27         Chemo
+        4     1    05JAN2012    BWHA117            05JAN2012    BWHA117            55         Chemo
+        5     1    20JAN2012    BWHA417            20JAN2012    BWHA417             4         TKI
+        6     2    02APR2013    BWHA402            02APR2013    BWHA402            17         TKI
+        7     3    15JUN2014    BWHB1              15JUN2014    BWHB1               0         Unspec
+        8     3    30JUN2014    BWHA413            30JUN2014    BWHA413            26         TKI
+        9     3    14JUL2014    BWHA105            14JUL2014    BWHA105            27         Chemo
+       10     4    01FEB2015    BWHA188            01FEB2015    BWHA188            11         Chemo
+
+              medical_
+      Obs    t_group_n    medical_t_group_list
+
+        1         2       Chemo+TKI
+        2         3       Chemo+TKI
+        3         2       Chemo+TKI
+        4         2       Chemo+TKI
+        5         3       TKI
+        6         3       TKI
+        7        10       Unspec
+        8         3       TKI
+        9         2       Chemo
+       10         2       Chemo
+
+
+      Obs    unspec_m_t_group_list
+
+        1
+        2
+        3
+        4
+        5
+        6
+        7    IFN-alpha+Other
+        8
+        9
+       10
+

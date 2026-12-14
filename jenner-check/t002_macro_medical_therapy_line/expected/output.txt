@@ -1,0 +1,66 @@
+                                                   The Jenner System               22:36 Monday, December 14, 2026     1
+
+                                                   The FREQ Procedure
+
+                                                                      Cumulative    Cumulative
+                          number_of_drugs    Frequency     Percent     Frequency      Percent
+                          --------------------------------------------------------------------
+                                        1          76       76.00            76        76.00
+                                        2          24       24.00           100       100.00
+
+                                                                        Cumulative    Cumulative
+                       medical_t_drug_group    Frequency     Percent     Frequency      Percent
+                       -------------------------------------------------------------------------
+                                          0          28       28.00            28        28.00
+                                          6          11       11.00            39        39.00
+                                          8           6        6.00            45        45.00
+                                          9           8        8.00            53        53.00
+                                         17           8        8.00            61        61.00
+                                         34           9        9.00            70        70.00
+                                         39           8        8.00            78        78.00
+                                         76          12       12.00            90        90.00
+                                         85          10       10.00           100       100.00
+
+                                                   The Jenner System               22:36 Monday, December 14, 2026     2
+
+                                                   The FREQ Procedure
+
+                                                                        Cumulative    Cumulative
+                       medical_t_drug_group    Frequency     Percent     Frequency      Percent
+                       -------------------------------------------------------------------------
+                                          0          28       28.00            28        28.00
+                                          6          11       11.00            39        39.00
+                                          8           6        6.00            45        45.00
+                                          9           8        8.00            53        53.00
+                                         17           8        8.00            61        61.00
+                                         34           9        9.00            70        70.00
+                                         39           8        8.00            78        78.00
+                                         76          12       12.00            90        90.00
+                                         85          10       10.00           100       100.00
+
+                                                   The Jenner System               22:36 Monday, December 14, 2026     3
+
+                                                   The FREQ Procedure
+
+                                                                      Cumulative    Cumulative
+                          number_of_drugs    Frequency     Percent     Frequency      Percent
+                          --------------------------------------------------------------------
+                                        1          76       76.00            76        76.00
+                                        2          24       24.00           100       100.00
+
+                                                   The Jenner System               22:36 Monday, December 14, 2026     4
+
+                                 medical_   medical_
+           medical_   medical_    t_line_    t_line_      medical_     medical_t_line_       medical_       medical_
+ Obs  id  t_line_old   t_line       start        end  t_line_duration  group_list         t_drug_group1  t_drug_group2
+
+  1    1       1          1     15DEC2007  07MAR2008         83        Other                     8              .
+  2    2       1          1     07MAY2010  15MAR2011        312        Chemo                    39              .
+  3    2       2          2     27JUN2011  05JAN2013        558        TKI                      17             34
+  4    2       3          3     21JAN2013  01JUL2014        526        Chemo+TKI                 6              9
+  5    3       1          1     30SEP2008  06OCT2009        371        TKI                      76              .
+  6    4       1          1     24APR2006  28NOV2007        583        Chemo                    85              .
+  7    9       1          1     14JAN2008  05APR2008         82        Chemo+Unspec              0              .
+  8   10       1          1     16OCT2005  26NOV2006        406        PD-L1/PD-1+Unspec         0              .
+  9   11       1          1     08NOV2007  23DEC2007         45        Unspec                    0              .
+
